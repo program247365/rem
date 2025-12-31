@@ -114,7 +114,12 @@ Each release includes:
 
 1. Download `rem-tui-macos.tar.gz` from the release page
 2. Extract: `tar -xzf rem-tui-macos.tar.gz`
-3. **Important**: Keep both files together:
+3. **Remove quarantine attributes** (required for unsigned builds):
+   ```bash
+   xattr -dr com.apple.quarantine rem-tui
+   xattr -dr com.apple.quarantine librem_core.dylib
+   ```
+4. **Install keeping both files together**:
    ```bash
    # Create installation directory
    mkdir -p /usr/local/bin/rem-tui-bundle
@@ -126,7 +131,7 @@ Each release includes:
    # Create symlink in PATH
    ln -sf /usr/local/bin/rem-tui-bundle/rem-tui /usr/local/bin/rem-tui
    ```
-4. Run: `rem-tui`
+5. Run: `rem-tui`
 
 ### Troubleshooting Installation
 
@@ -134,9 +139,14 @@ Each release includes:
 - Ensure both `rem-tui` and `librem_core.dylib` are in the same directory
 - The dylib path is automatically fixed in releases, but they must stay together
 
-**If you get security warning**:
-- Right-click → "Open" → "Open" (bypasses Gatekeeper)
-- Or run: `xattr -dr com.apple.quarantine rem-tui`
+**If you get security warning or "library load disallowed by system policy"**:
+- Remove quarantine from both files:
+  ```bash
+  xattr -dr com.apple.quarantine rem-tui
+  xattr -dr com.apple.quarantine librem_core.dylib
+  ```
+- Or right-click both files → "Open" → "Open" (bypasses Gatekeeper)
+- This happens because the dylib is unsigned and macOS blocks unsigned libraries
 
 ## Requirements
 

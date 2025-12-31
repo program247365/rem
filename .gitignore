@@ -38,3 +38,6 @@ RemTUIKit/Sources/RemTUIKit/librem_core.dylib
 # Test artifacts
 coverage/
 **/coverage/
+
+# dist folder
+dist/

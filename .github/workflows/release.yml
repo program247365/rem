@@ -124,8 +124,13 @@ jobs:
 
           1. Download `rem-tui-macos.tar.gz`
           2. Extract the archive: `tar -xzf rem-tui-macos.tar.gz`
-          3. Move the binary to your PATH: `mv rem-tui /usr/local/bin/`
-          4. Make sure the dylib is in the same directory or in your library path
+          3. Remove quarantine attributes: `xattr -dr com.apple.quarantine rem-tui librem_core.dylib`
+          4. Install keeping both files together:
+             ```bash
+             mkdir -p /usr/local/bin/rem-tui-bundle
+             cp rem-tui librem_core.dylib /usr/local/bin/rem-tui-bundle/
+             ln -sf /usr/local/bin/rem-tui-bundle/rem-tui /usr/local/bin/rem-tui
+             ```
 
           ## Requirements
 
