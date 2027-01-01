@@ -8,292 +8,338 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
-The project has been migrated from a monolithic Rust architecture to a layered approach:
+The project uses a layered approach separating system integration (Swift) from UI logic (Rust):
 
 ### Swift Layer (System Integration)
-- **RemTUIKit**: Swift package providing native macOS integration
-- **RemTUI**: Swift executable serving as the entry point
-- **Native EventKit**: Fast, reliable access to Reminders data
-- **Permission Management**: Native macOS permission dialogs
+- **RemTUIKit**: Swift package providing native macOS integration via EventKit
+- **RemTUI**: Swift executable serving as the application entry point
+- **PermissionManager**: Native macOS permission dialogs
+- **RemindersService**: Fast, concurrent access to Reminders data
 
-### Rust Layer (TUI Core)  
-- **rust-core**: Rust library containing the TUI implementation
-- **Ratatui**: High-performance terminal interface
-- **Event System**: Keyboard navigation and user interaction
-- **Component Architecture**: Modular UI components
+### Rust Layer (TUI Core)
+- **rust-core**: Rust library containing the TUI implementation using Ratatui
+- **TUI Components**: List view, reminders view, create form
+- **Event System**: Keyboard navigation (vim-style: j/k, dd for delete, c for create)
+- **Action Generation**: Converts user input to `TuiAction` enum for Swift processing
 
 ### UniFFI Bridge
-- **Type-safe Communication**: Automatic binding generation
-- **rem_core.udl**: Interface definition language
-- **Generated Bindings**: Swift stubs for Rust functions
+- **Type-safe Communication**: Automatic binding generation between Rust and Swift
+- **rem_core.udl**: Interface definition language defining all cross-language types
+- **Generated Bindings**: `RemCore.swift`, `RemCoreFFI.h` (auto-generated, do not edit)
+- **Checksum Validation**: Ensures library/binding compatibility via `fix-checksums.sh`
 
 ## Development Commands
 
-### Quick Start
+### Essential Commands
+
 ```bash
-# Setup development environment
-make setup
+# First-time setup
+make setup              # Install dependencies and tools
 
-# Build everything
-make build
+# Standard build and run
+make build              # Full build (Rust + UniFFI + Swift)
+make run                # Build and run application
 
-# Run the application  
-make run
+# IMPORTANT: Use this to avoid UniFFI checksum issues
+make run-direct         # Build Swift only, preserves UniFFI checksums
+make dev-swift          # Watch Swift files only (recommended for Swift-only changes)
 
-# Development mode with auto-rebuild
-make dev
+# Development with auto-rebuild
+make dev                # Watch all files, auto-rebuild on changes
 ```
 
 ### Building Components
 
 ```bash
-# Build Rust core library
-make build-rust
+make build-rust         # Build Rust core library only
+make build-uniffi       # Build Rust + generate UniFFI bindings + fix checksums
+make build-swift        # Build Swift package and executable only
+make build-debug        # Build everything in debug mode
 
-# Build Swift package and executable
-make build-swift
-
-# Generate UniFFI bindings
-make build-uniffi
-
-# Build everything in debug mode
-make build-debug
+# After modifying rust-core/src/rem_core.udl or lib.rs:
+make build-uniffi       # Regenerates Swift bindings
 ```
 
-### Testing and Quality
+### Testing
 
 ```bash
-# Run all tests
-make test
+make test               # Run all tests (Rust + Swift)
+make test-rust          # Run Rust tests only
+make test-swift         # Run Swift tests only
 
-# Test individual components
-make test-rust          # Rust core tests
-make test-swift         # Swift package tests
-make test-integration   # Integration tests
-make test-migration     # Architecture validation
+# Single Rust test
+cd rust-core && cargo test <test_name>
 
-# Code quality checks
-make check              # All checks
-make check-rust         # Rust formatting, linting, compilation
-make check-swift        # Swift compilation
+# Swift tests
+cd RemTUIKit && swift test
+```
 
-# Format and lint code
+### Code Quality
+
+```bash
+make check              # All quality checks (formatting, linting, compilation)
+make check-rust         # Rust formatting, clippy, compilation check
+make check-swift        # Swift compilation check
+
 make fmt                # Format all code
-make fmt-rust           # Format Rust only
-make fmt-swift          # Format Swift only
-make lint               # Run all linters
+make fmt-rust           # Format Rust with cargo fmt
+make lint               # Run all linters (clippy for Rust)
 ```
 
-### Debugging and Development
+### Debugging
 
 ```bash
-# Run with debug logging
-make debug
-
-# Debug specific components
-make debug-rust         # Debug Rust core
-make debug-swift        # Debug Swift components
-make debug-build        # Debug build process
-
-# Development workflow
-make dev                # Auto-rebuild on changes
-make run-debug          # Run debug build
-make quick-run          # Quick build and run
+make debug              # Run with debug logging enabled
+make debug-rust         # Debug Rust components specifically
+make debug-swift        # Debug Swift components specifically
+make debug-build        # Verbose build output
 
 # Troubleshooting
 make debug-permissions  # Debug permission issues
-make check-permissions  # Check current permissions
-make check-system       # Verify system requirements
+make clean-all          # Deep clean everything (use when builds fail)
+make fix-checksums      # Fix UniFFI checksums manually
 ```
 
-### Performance and Profiling
+## Critical: UniFFI Checksum Management
 
-```bash
-# Run benchmarks
-make benchmark          # Performance comparison
-make profile            # Application profiling
+**The most common build issue** is UniFFI checksum mismatches. Understanding this is crucial:
 
-# Clean builds
-make clean              # Clean build artifacts
-make clean-all          # Deep clean everything
-```
+### The Problem
+When you rebuild Rust code, UniFFI generates new checksums in the Swift bindings. If these don't match the Rust library, you get runtime errors.
+
+### Solutions
+
+1. **For Swift-only changes**: Use `make run-direct` or `make dev-swift` - these build Swift without regenerating Rust bindings
+2. **After Rust changes**: Use `make build-uniffi` which automatically runs `fix-checksums.sh`
+3. **If you get checksum errors**: Run `make fix-checksums`
+4. **Last resort**: `make clean-all && make build`
+
+### Files Involved
+- `RemTUIKit/Sources/RemTUIKit/RemCore.swift` - Contains checksum validation (auto-generated)
+- `fix-checksums.sh` - Updates checksums to match current Rust library
+- Never manually edit `RemCore.swift`, `RemCoreFFI.h` - they are auto-generated
 
 ## Project Structure
 
 ```
-RemTUI/                           # New Architecture
+rem/
 ├── RemTUIKit/                    # Swift Package (System Integration)
-│   ├── Package.swift            # Swift package configuration
-│   ├── Sources/RemTUIKit/
-│   │   ├── RemindersService.swift    # Native EventKit wrapper
-│   │   ├── PermissionManager.swift   # Native permission handling
-│   │   └── [Generated UniFFI files]  # Rust bindings (auto-generated)
+│   ├── Package.swift
+│   ├── Sources/
+│   │   ├── RemTUIKit/
+│   │   │   ├── RemindersService.swift    # EventKit integration
+│   │   │   ├── PermissionManager.swift   # Permission handling
+│   │   │   ├── RemCore.swift            # Generated UniFFI bindings
+│   │   │   ├── RemCoreFFI.h             # Generated C headers
+│   │   │   └── librem_core.dylib        # Rust library (copied here)
+│   │   └── RemCoreFFI/
+│   │       └── include/                  # C headers for FFI
 │   └── Tests/RemTUIKitTests/
 ├── rust-core/                   # Rust Library (TUI Core)
-│   ├── Cargo.toml              # Rust dependencies
+│   ├── Cargo.toml              # Dependencies: uniffi, ratatui, crossterm
 │   ├── src/
-│   │   ├── lib.rs              # UniFFI exports & main interface
-│   │   ├── rem_core.udl        # UniFFI interface definition
+│   │   ├── lib.rs              # UniFFI exports, global state, type definitions
+│   │   ├── rem_core.udl        # UniFFI interface definition (MODIFY THIS for new types)
 │   │   ├── types.rs            # Shared data structures
-│   │   └── tui/               # Ratatui implementation
-│   │       ├── mod.rs         # Module exports
-│   │       ├── app.rs         # Main TUI application logic
-│   │       ├── components.rs  # UI component definitions
-│   │       └── events.rs      # Event handling system
+│   │   ├── bin/
+│   │   │   └── uniffi-bindgen.rs  # UniFFI binding generator
+│   │   └── tui/
+│   │       ├── mod.rs
+│   │       ├── app.rs          # Main TUI logic, event loop, rendering
+│   │       ├── components.rs   # UI components (lists, forms)
+│   │       └── events.rs       # Event handling
+│   └── target/release/librem_core.dylib  # Built library
 ├── RemTUI/                     # Swift Executable
-│   ├── Package.swift          # Executable package config
-│   ├── Sources/main.swift     # Application entry point
-│   └── Info.plist            # Permissions & metadata
-├── build.sh                   # Build coordination script
-├── test-migration.sh          # Migration validation
-├── Makefile                   # Complete development workflow
-├── MIGRATION.md              # Architecture migration guide
-├── CLAUDE.md                 # This file
-└── README.md                 # User-facing documentation
+│   ├── Package.swift
+│   └── Sources/main.swift      # Entry point, action processing loop
+├── Makefile                    # All development commands
+├── build.sh                    # Build orchestration script
+├── fix-checksums.sh            # UniFFI checksum fixer
+└── docs/
+    ├── ARCHITECTURE.md         # Detailed architecture documentation
+    └── DEVELOPMENT.md          # Step-by-step feature development guide
 ```
 
-## Key Components
+## Key Files and Their Roles
 
-### Swift Layer Files
+### Swift Layer
 
 **RemTUIKit/Sources/RemTUIKit/RemindersService.swift**
-- Native EventKit integration for fast data access
-- Async/await for concurrent list and reminder loading
-- Robust error handling with typed exceptions
+- EventKit integration using async/await
+- Concurrent list and reminder loading
+- CRUD operations: create, toggle completion, delete reminders
 - Color extraction from calendar metadata
 
 **RemTUIKit/Sources/RemTUIKit/PermissionManager.swift**
-- Native permission request dialogs (no manual setup!)
-- Permission status checking and guidance
-- Automatic permission flow handling
-- User-friendly error messages
+- Native permission request dialogs
+- Permission status checking
+- User-friendly error guidance
 
 **RemTUI/Sources/main.swift**
-- Application entry point and Swift-Rust coordination
-- Permission checking and data loading workflow
-- Action processing loop between Swift and Rust
-- Error handling and user feedback
+- Application entry point
+- Permission checking workflow
+- Data loading and TUI initialization
+- Action processing loop: receives `TuiAction` from Rust, processes via EventKit
 
-### Rust Layer Files
+### Rust Layer
 
 **rust-core/src/lib.rs**
-- UniFFI function exports (`start_tui`, `render_reminders_view`, etc.)
-- Global TUI state management
-- Type definitions (`ReminderList`, `Reminder`, `TUIAction`, `RemError`)
-- Error handling with structured types
+- UniFFI exports: `start_tui()`, `run_persistent_tui()`, `continue_persistent_tui()`, etc.
+- Type definitions: `ReminderList`, `Reminder`, `NewReminder`, `TuiAction`, `RemError`
+- Global TUI state management via `Mutex`
 
 **rust-core/src/rem_core.udl**
-- UniFFI interface definition language
-- Type-safe function signatures
-- Error enum definitions
-- Data structure specifications
+- Defines all types shared between Rust and Swift
+- Must be updated when adding new actions or data structures
+- After changes: run `make build-uniffi`
 
 **rust-core/src/tui/app.rs**
-- Core TUI application logic with Ratatui
-- List and reminder rendering with beautiful styling
-- Keyboard event handling (vim-style navigation)
-- Terminal setup/teardown and render loops
+- TUI application logic using Ratatui
+- Three main views: Lists, Reminders, CreateForm
+- Event loop: keyboard input → actions
+- Rendering: beautiful terminal UI with colors and borders
 
-### Build System Files
+### Build System
 
 **Makefile**
-- Complete development workflow automation
-- Component-specific build targets
-- Testing, debugging, and profiling commands
-- Color-coded output and helpful error messages
+- 60+ targets for all development workflows
+- Organized by category: building, testing, debugging, CI
+- Color-coded output for better readability
 
 **build.sh**
-- Coordinates Rust compilation and UniFFI binding generation
-- Copies dynamic libraries to correct locations
-- Handles dependency resolution
+- Orchestrates: Rust build → UniFFI generation → dylib copy → Swift build
+- Moves generated files to correct Package.swift locations
+
+**fix-checksums.sh**
+- Updates hardcoded checksums in `RemCore.swift`
+- Run automatically by `make build-uniffi`
+- Run manually if you get checksum errors
 
 ## Data Flow
 
-1. **Swift Entry Point** (`main.swift`): Handles permissions and loads data via native EventKit
-2. **Native Integration** (`RemindersService`): Fast, reliable access to Reminders data
-3. **UniFFI Bridge**: Type-safe data conversion between Swift and Rust types
-4. **Rust TUI** (`tui/app.rs`): High-performance terminal interface and user interaction
-5. **Action Processing**: Swift receives actions from Rust and updates data accordingly
+### Startup Sequence
+1. `main.swift` starts → checks permissions via `PermissionManager`
+2. `RemindersService` loads lists via EventKit (concurrent, fast)
+3. Calls Rust `run_persistent_tui(lists)` with loaded data
+4. Rust displays TUI, user interacts, generates `Vec<TuiAction>`
+5. Actions returned to Swift for processing
+6. Swift updates EventKit data
+7. Reloads data and calls Rust `continue_persistent_tui()` for next iteration
 
-## Development Workflow
-
-### First-time Setup
-1. `make setup` - Install dependencies and tools
-2. `make build` - Build all components with UniFFI bindings  
-3. `make test` - Validate everything works
-4. `make run` - Start the application
-
-### Daily Development
-1. `make dev` - Start development mode with auto-rebuild
-2. Edit code in your preferred editor
-3. Changes trigger automatic rebuild and restart
-4. `make test` - Run tests before committing
-5. `make check` - Final quality checks
-
-### Debugging Issues
-1. `make debug` - Run with detailed logging
-2. `make debug-rust` - Debug Rust components specifically
-3. `make debug-swift` - Debug Swift components specifically  
-4. `make debug-permissions` - Troubleshoot permission issues
-5. `make clean-all && make build` - Clean rebuild if needed
-
-### Performance Analysis
-1. `make benchmark` - Compare performance metrics
-2. `make profile` - Profile application with Instruments
-3. Monitor cold start times and memory usage
-
-## Migration Notes
-
-This project was migrated from a monolithic Rust architecture to the current Swift wrapper + Rust core design. Key improvements:
-
-### Performance Gains
-- **Cold Start**: 18+ seconds → <1 second (eliminated AppleScript delays)
-- **List Loading**: 2-3 seconds → <500ms (concurrent EventKit calls)
-- **Reminder Fetch**: 1-2 seconds/list → <200ms/list (native APIs)
-
-### User Experience Improvements  
-- **Permissions**: Manual setup → Native dialogs
-- **Error Handling**: Generic messages → Contextual guidance
-- **Feature Access**: Basic reminders → Full EventKit features
-
-### Developer Experience Improvements
-- **Type Safety**: Manual FFI → UniFFI-generated bindings
-- **Debugging**: Limited tools → Component-specific debugging
-- **Testing**: Single test suite → Layered testing strategy
-- **Build System**: Basic Cargo → Comprehensive Makefile workflow
-
-## Important Notes
-
-1. **Requires macOS 14.0+** for full EventKit access APIs
-2. **UniFFI bindings** are auto-generated - don't edit the generated Swift files
-3. **Rust dynamic library** must be copied to Swift package for linking
-4. **Permission handling** is automatic - no manual TCC.db editing needed
-5. **Development mode** watches all source directories for changes
+### Action Processing Loop
+```
+User Input (j/k/dd/c/q)
+    ↓
+Rust TUI Event Handler (tui/app.rs)
+    ↓
+TuiAction enum (Quit, SelectList, ToggleReminder, DeleteReminder, CreateReminder, etc.)
+    ↓
+Swift main.swift receives Vec<TuiAction>
+    ↓
+RemindersService processes actions via EventKit
+    ↓
+Reload data → Continue TUI loop
+```
 
 ## Common Development Tasks
 
-### Adding New Rust Functions
-1. Add function signature to `rust-core/src/rem_core.udl`
-2. Implement function in `rust-core/src/lib.rs` with `#[uniffi::export]`
-3. Run `make build-uniffi` to regenerate Swift bindings
-4. Use new function from Swift in `RemTUI/Sources/main.swift`
+### Adding New TUI Actions (Full Stack)
 
-### Adding New Swift Features
-1. Implement in `RemTUIKit/Sources/RemTUIKit/`
-2. Add to Package.swift if needed
-3. Test with `make test-swift`
-4. Use from main app in `RemTUI/Sources/main.swift`
+1. **Define action in `rust-core/src/lib.rs`**:
+   ```rust
+   #[derive(uniffi::Enum, Clone, Debug)]
+   pub enum TuiAction {
+       // existing actions...
+       YourNewAction { param: String },
+   }
+   ```
+
+2. **Add to `rust-core/src/rem_core.udl`**:
+   ```udl
+   [Enum]
+   interface TuiAction {
+       // existing actions...
+       YourNewAction(string param);
+   };
+   ```
+
+3. **Implement key handling in `rust-core/src/tui/app.rs`**:
+   ```rust
+   KeyCode::Char('y') => {
+       self.actions.push(TuiAction::YourNewAction {
+           param: "value".to_string()
+       });
+   }
+   ```
+
+4. **Process action in `RemTUI/Sources/main.swift`**:
+   ```swift
+   case .yourNewAction(let param):
+       // Call RemindersService to handle the action
+   ```
+
+5. **Rebuild**:
+   ```bash
+   make build-uniffi    # Regenerate bindings
+   make build-swift     # Build Swift
+   make run-direct      # Test
+   ```
+
+See `docs/DEVELOPMENT.md` for complete step-by-step examples using delete and create functionality.
+
+### Adding Swift Features
+
+1. Implement in `RemTUIKit/Sources/RemTUIKit/RemindersService.swift`
+2. Test with `make test-swift`
+3. Use from `RemTUI/Sources/main.swift`
+4. For Swift-only changes: use `make dev-swift` to avoid checksum issues
 
 ### Debugging Build Issues
-1. `make clean-all` - Clean everything
-2. `make check-system` - Verify requirements
-3. `make debug-build` - Verbose build output
-4. Check individual components with `make check-rust` and `make check-swift`
 
-### Performance Optimization
-1. `make benchmark` - Establish baseline
-2. Profile with `make profile` 
-3. Optimize hot paths in Rust or Swift
-4. Validate improvements with `make benchmark`
+1. **UniFFI checksum mismatch**: `make fix-checksums` or `make clean-all && make build`
+2. **Dylib not found**: Check `RemTUIKit/Sources/RemTUIKit/librem_core.dylib` exists, run `make build-uniffi`
+3. **Swift compilation errors**: `make check-swift` for details
+4. **Rust compilation errors**: `make check-rust` for details
+5. **Mysterious failures**: `make clean-all && make build` (nuclear option)
 
-This architecture provides excellent separation of concerns while maintaining high performance and native macOS integration.
+### Running Tests
+
+```bash
+# All tests
+make test
+
+# Single Rust test
+cd rust-core && cargo test test_name
+
+# Single Rust test with output
+cd rust-core && cargo test test_name -- --nocapture
+
+# Swift tests
+cd RemTUIKit && swift test
+
+# Integration validation
+make test-migration
+```
+
+## Important Notes
+
+1. **Requires macOS 14.0+** for EventKit APIs used by RemindersService
+2. **Never edit generated files**: `RemCore.swift`, `RemCoreFFI.h` are auto-generated by UniFFI
+3. **UniFFI workflow**: Changes to `.udl` or Rust types → `make build-uniffi` → checksums fixed automatically
+4. **Use `make run-direct`** when working on Swift code to avoid unnecessary Rust rebuilds
+5. **Development mode**: `make dev` watches all files, `make dev-swift` watches Swift only (faster, preserves checksums)
+6. **Permission handling** is automatic via native dialogs - no manual TCC.db editing
+
+## Architecture Benefits
+
+This design achieved significant improvements over the previous Rust-only architecture:
+
+- **Cold Start**: 18+ seconds → <1 second (eliminated AppleScript)
+- **List Loading**: 2-3 seconds → <500ms (concurrent EventKit)
+- **Reminder Fetch**: 1-2 seconds/list → <200ms/list (native APIs)
+- **Type Safety**: Manual FFI → UniFFI-generated bindings with checksum validation
+- **Permissions**: Manual setup → Native macOS dialogs
+- **Testing**: Single test suite → Layered testing (Rust unit tests + Swift integration tests)
+
+For detailed architecture information, see `docs/ARCHITECTURE.md`.
+For step-by-step feature development guide, see `docs/DEVELOPMENT.md`.
